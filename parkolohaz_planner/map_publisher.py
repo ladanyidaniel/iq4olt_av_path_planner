@@ -29,10 +29,10 @@ class MapPublisher(Node):
         self.map_msg.info.resolution = 1.0 / cells_per_char
         self.map_msg.info.width = width
         self.map_msg.info.height = height
-        self.map_msg.info.origin.orientation.w = 1.0  # origó: (0, 0), forgatás nélkül
+        self.map_msg.info.origin.orientation.w = 1.0  
         self.map_msg.data = data
 
-        # TRANSIENT_LOCAL: a később induló node-ok is megkapják az utolsó térképet
+       
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.map_pub = self.create_publisher(OccupancyGrid, '/map', qos)
         self.timer = self.create_timer(1.0, self.publish_map)
