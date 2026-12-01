@@ -31,11 +31,6 @@ def steering_from_curvature(kappa, wheelbase, max_steer):
     delta = math.atan(wheelbase * kappa)
     return max(-max_steer, min(max_steer, delta))
 
+
 def lookahead_distance(speed, ld_min, ld_max, ld_gain):
     return max(ld_min, min(ld_max, ld_gain * speed))
-
-
-def target_speed(kappa, dist_to_goal, v_max, v_min, curve_gain, stop_gain):
-    v = v_max / (1.0 + curve_gain * abs(kappa))
-    v = max(v_min, v)
-    return min(v, stop_gain * dist_to_goal)
