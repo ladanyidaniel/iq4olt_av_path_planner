@@ -1,6 +1,8 @@
 from parkolohaz_planner.astar import astar
 from parkolohaz_planner.grid_utils import build_cost_grid, OCCUPIED, FREE
+import math
 
+from parkolohaz_planner import pure_pursuit as pp
 
 def empty_cost(width, height):
     return [0.0] * (width * height)
@@ -32,3 +34,12 @@ def test_no_path():
     cost = build_cost_grid(w, h, data, 1.0, 0.5, 0.5, 0.0)
     path, _ = astar(cost, w, h, (0, 0), (9, 0))
     assert path == []
+
+def test_pure_pursuit_turns_toward_point():
+    assert pp.curvature_to_point(0.0, 0.0, 0.0, 2.0, 1.0) > 0
+    assert pp.curvature_to_point(0.0, 0.0, 0.0, 2.0, -1.0) < 0
+    assert pp.curvature_to_point(0.0, 0.0, 0.0, 3.0, 0.0) == 0.0
+
+
+def test_curvature_formula():
+    assert math.isclose(pp.curvature_to_point(0.0, 0.0, 0.0, 2.0, 2.0), 0.5)
