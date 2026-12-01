@@ -1,0 +1,47 @@
+map_publisher:
+  ros__parameters:
+    map_file: varos.txt
+    cells_per_char: 4
+
+world_viz:
+  ros__parameters:
+    map_file: varos.txt
+
+planner:
+  ros__parameters:
+    map_file: varos.txt
+    inflation_radius: 1.2
+    cost_radius: 5.0
+    cost_weight: 5.0
+    smoothing: true
+    shortcut_cost: 2.5
+
+vehicle_sim:
+  ros__parameters:
+    wheelbase: 2.7
+    max_steer_deg: 35.0
+    max_accel: 2.0
+    max_decel: 3.0
+    start_x: 6.0
+    start_y: 5.0
+    start_yaw: 0.0
+
+pure_pursuit:
+  ros__parameters:
+    wheelbase: 2.7
+    max_steer_deg: 35.0
+    lookahead_min: 1.5
+    lookahead_max: 5.0
+    lookahead_gain: 1.0
+    reverse_lookahead: 1.5
+    v_max: 3.0
+    v_reverse: 1.0
+    a_lat_max: 1.5
+    a_brake: 1.5
+    a_accel: 1.0
+    goal_tolerance: 0.3
+    switch_tolerance: 0.4
+    safety_margin: 1.0
+    maneuver_speed: 1.0
+    maneuver_distance: 3.0
+    max_maneuvers: 8
