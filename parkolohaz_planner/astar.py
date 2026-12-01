@@ -19,7 +19,7 @@ def astar(cost, width, height, start, goal):
     if not free(*start) or not free(*goal):
         return [], 0
 
-    open_heap = [(octile(*start, *goal), 0.0, start)]  
+    open_heap = [(octile(*start, *goal), 0.0, start)]
     g_score = {start: 0.0}
     came_from = {}
     closed = set()
@@ -28,7 +28,7 @@ def astar(cost, width, height, start, goal):
     while open_heap:
         _, g, current = heapq.heappop(open_heap)
         if current in closed:
-            continue  
+            continue
         closed.add(current)
         expanded += 1
         if current == goal:
@@ -39,7 +39,6 @@ def astar(cost, width, height, start, goal):
             nx, ny = cx + dx, cy + dy
             if not free(nx, ny):
                 continue
-
             if dx != 0 and dy != 0 and (not free(cx + dx, cy) or not free(cx, cy + dy)):
                 continue
             new_g = g + step + cost[ny * width + nx]

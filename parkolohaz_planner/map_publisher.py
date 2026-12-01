@@ -13,8 +13,8 @@ class MapPublisher(Node):
 
     def __init__(self):
         super().__init__('map_publisher')
-        self.declare_parameter('map_file', 'parkolohaz.txt')
-        self.declare_parameter('cells_per_char', 4)  # 1 karakter = 1 m -> 0.25 m felbontás
+        self.declare_parameter('map_file', 'varos.txt')
+        self.declare_parameter('cells_per_char', 4)
 
         map_file = self.get_parameter('map_file').value
         cells_per_char = self.get_parameter('cells_per_char').value
@@ -29,10 +29,9 @@ class MapPublisher(Node):
         self.map_msg.info.resolution = 1.0 / cells_per_char
         self.map_msg.info.width = width
         self.map_msg.info.height = height
-        self.map_msg.info.origin.orientation.w = 1.0  
+        self.map_msg.info.origin.orientation.w = 1.0
         self.map_msg.data = data
 
-       
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.map_pub = self.create_publisher(OccupancyGrid, '/map', qos)
         self.timer = self.create_timer(1.0, self.publish_map)
