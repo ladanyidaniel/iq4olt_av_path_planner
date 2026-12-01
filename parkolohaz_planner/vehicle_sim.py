@@ -5,12 +5,19 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy
 from geometry_msgs.msg import Twist, TransformStamped, PoseWithCovarianceStamped
 from nav_msgs.msg import OccupancyGrid
-from visualization_msgs.msg import Marker
+from visualization_msgs.msg import Marker, MarkerArray
 from tf2_ros import TransformBroadcaster
 
 from parkolohaz_planner.yaw_utils import yaw_to_quaternion, quaternion_to_yaw
+from parkolohaz_planner.footprint import LENGTH, WIDTH, REAR_OVERHANG, collides
 
-LENGTH, WIDTH, REAR_OVERHANG = 4.5, 1.8, 0.9
+WHEEL_RADIUS, WHEEL_WIDTH = 0.35, 0.25
+
+
+def wheel_quaternion(steer):
+    s45 = math.sin(math.pi / 4)
+    cz, sz = math.cos(steer / 2), math.sin(steer / 2)
+    return cz * s45, sz * s45, sz * s45, cz * s45
 
 
 class VehicleSim(Node):
@@ -21,14 +28,15 @@ class VehicleSim(Node):
         self.declare_parameter('max_steer_deg', 35.0)
         self.declare_parameter('max_accel', 2.0)
         self.declare_parameter('max_decel', 3.0)
-        self.declare_parameter('start_x', 3.5)
-        self.declare_parameter('start_y', 31.5)
+        self.declare_parameter('start_x', 6.0)
+        self.declare_parameter('start_y', 5.0)
         self.declare_parameter('start_yaw', 0.0)
 
         self.x = self.get_parameter('start_x').value
         self.y = self.get_parameter('start_y').value
         self.yaw = self.get_parameter('start_yaw').value
         self.v = 0.0
+        self.steer = 0.0
         self.cmd = Twist()
         self.last_cmd_time = self.get_clock().now()
         self.map_msg = None
@@ -39,7 +47,7 @@ class VehicleSim(Node):
                                  self.initialpose_callback, 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, '/map', self.map_callback, latched)
-        self.marker_pub = self.create_publisher(Marker, '/vehicle_marker', 10)
+        self.marker_pub = self.create_publisher(MarkerArray, '/vehicle_markers', 10)
         self.tf_broadcaster = TransformBroadcaster(self)
 
         self.dt = 0.05
@@ -61,17 +69,15 @@ class VehicleSim(Node):
         self.map_msg = msg
 
     def step(self):
-        
         L = self.get_parameter('wheelbase').value
         max_steer = math.radians(self.get_parameter('max_steer_deg').value)
 
         age = (self.get_clock().now() - self.last_cmd_time).nanoseconds * 1e-9
         target_v = self.cmd.linear.x if age < 0.5 else 0.0
 
-        steer = 0.0
         if abs(target_v) > 0.01:
-            steer = math.atan(self.cmd.angular.z * L / target_v)
-        steer = max(-max_steer, min(max_steer, steer))
+            self.steer = math.atan(self.cmd.angular.z * L / target_v)
+        self.steer = max(-max_steer, min(max_steer, self.steer))
 
         dv = target_v - self.v
         dv = max(-self.get_parameter('max_decel').value * self.dt,
@@ -80,30 +86,23 @@ class VehicleSim(Node):
 
         self.x += self.v * math.cos(self.yaw) * self.dt
         self.y += self.v * math.sin(self.yaw) * self.dt
-        self.yaw += self.v / L * math.tan(steer) * self.dt
+        self.yaw += self.v / L * math.tan(self.steer) * self.dt
         self.yaw = math.atan2(math.sin(self.yaw), math.cos(self.yaw))
 
         colliding = self.check_collision()
         self.publish_tf()
-        self.publish_marker(colliding)
+        self.publish_markers(colliding, L)
 
     def check_collision(self):
-        
         if self.map_msg is None:
             return False
         info = self.map_msg.info
-        c, s = math.cos(self.yaw), math.sin(self.yaw)
-        for lx in (-REAR_OVERHANG, 0.45, 1.8, 3.15, LENGTH - REAR_OVERHANG):
-            for ly in (-WIDTH / 2, 0.0, WIDTH / 2):
-                px = self.x + c * lx - s * ly
-                py = self.y + s * lx + c * ly
-                gx = int((px - info.origin.position.x) / info.resolution)
-                gy = int((py - info.origin.position.y) / info.resolution)
-                outside = not (0 <= gx < info.width and 0 <= gy < info.height)
-                if outside or self.map_msg.data[gy * info.width + gx] >= 50:
-                    self.collisions += 1
-                    self.get_logger().warn('ÜTKÖZÉS!', throttle_duration_sec=1.0)
-                    return True
+        grid = (info.width, info.height, info.resolution,
+                info.origin.position.x, info.origin.position.y, self.map_msg.data)
+        if collides(grid, self.x, self.y, self.yaw):
+            self.collisions += 1
+            self.get_logger().warn('ÜTKÖZÉS!', throttle_duration_sec=1.0)
+            return True
         return False
 
     def publish_tf(self):
@@ -118,22 +117,52 @@ class VehicleSim(Node):
         t.transform.rotation.z, t.transform.rotation.w = q[2], q[3]
         self.tf_broadcaster.sendTransform(t)
 
-    def publish_marker(self, colliding):
+    def box(self, mid, x, z, sx, sy, sz, color):
         m = Marker()
         m.header.frame_id = 'base_link'
-        m.header.stamp = self.get_clock().now().to_msg()
-        m.ns, m.id = 'vehicle', 0
+        m.frame_locked = True
+        m.ns, m.id = 'vehicle', mid
         m.type, m.action = Marker.CUBE, Marker.ADD
-        m.pose.position.x = LENGTH / 2 - REAR_OVERHANG
-        m.pose.position.z = 0.75
+        m.pose.position.x, m.pose.position.z = x, z
         m.pose.orientation.w = 1.0
-        m.scale.x, m.scale.y, m.scale.z = LENGTH, WIDTH, 1.5
-        m.color.a = 0.8
+        m.scale.x, m.scale.y, m.scale.z = sx, sy, sz
+        m.color.r, m.color.g, m.color.b, m.color.a = color
+        return m
+
+    def wheel(self, mid, x, y, steer):
+        m = Marker()
+        m.header.frame_id = 'base_link'
+        m.frame_locked = True
+        m.ns, m.id = 'vehicle', mid
+        m.type, m.action = Marker.CYLINDER, Marker.ADD
+        m.pose.position.x, m.pose.position.y, m.pose.position.z = x, y, WHEEL_RADIUS
+        q = wheel_quaternion(steer)
+        m.pose.orientation.x, m.pose.orientation.y = q[0], q[1]
+        m.pose.orientation.z, m.pose.orientation.w = q[2], q[3]
+        m.scale.x = m.scale.y = 2 * WHEEL_RADIUS
+        m.scale.z = WHEEL_WIDTH
+        m.color.r, m.color.g, m.color.b, m.color.a = 0.1, 0.1, 0.1, 1.0
+        return m
+
+    def publish_markers(self, colliding, L):
         if colliding:
-            m.color.r, m.color.g, m.color.b = 1.0, 0.1, 0.1
+            body = (1.0, 0.1, 0.1, 1.0)
+        elif self.v < -0.05:
+            body = (1.0, 0.6, 0.0, 1.0)
         else:
-            m.color.r, m.color.g, m.color.b = 0.2, 0.5, 1.0
-        self.marker_pub.publish(m)
+            body = (0.2, 0.5, 1.0, 1.0)
+        center = LENGTH / 2 - REAR_OVERHANG
+        y = WIDTH / 2 - WHEEL_WIDTH / 2
+        arr = MarkerArray()
+        arr.markers = [
+            self.box(0, center, 0.75, LENGTH, WIDTH, 0.7, body),
+            self.box(1, center - 0.3, 1.35, 2.3, WIDTH - 0.2, 0.5, (0.75, 0.85, 0.95, 1.0)),
+            self.wheel(2, 0.0, y, 0.0),
+            self.wheel(3, 0.0, -y, 0.0),
+            self.wheel(4, L, y, self.steer),
+            self.wheel(5, L, -y, self.steer),
+        ]
+        self.marker_pub.publish(arr)
 
 
 def main(args=None):

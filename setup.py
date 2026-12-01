@@ -20,7 +20,7 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Ladányi Dániel',
-    maintainer_email='gekox1111@gmail.com',
+    maintainer_email='todo@todo.com',
     description='Parkolóház-labirintus útvonaltervezés A*-gal és pure pursuit követéssel',
     license='GNU General Public License v3.0',
     tests_require=['pytest'],
@@ -30,6 +30,7 @@ setup(
             'planner = parkolohaz_planner.planner_node:main',
             'vehicle_sim = parkolohaz_planner.vehicle_sim:main',
             'pure_pursuit = parkolohaz_planner.pure_pursuit_node:main',
+            'world_viz = parkolohaz_planner.world_viz:main',
         ],
     },
 )
